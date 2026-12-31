@@ -3,7 +3,7 @@ Painel web para servidor Minecraft Fabric: ligar, reiniciar, desligar, console, 
 
 ## Instalar (no computador do servidor)
 1. Instale o [Python 3](https://www.python.org/downloads/) (no Windows, marque **Add Python to PATH**). O Java o servidor já usa.
-2. Baixe este projeto (**Code > Download ZIP**) e extraia.
+2. Baixe o projeto. Com o [Git](https://git-scm.com/downloads) instalado, rode `git clone https://github.com/vargas-byb/Painel-Servidor` (para atualizar depois: `git pull` dentro da pasta). Sem Git: **Code > Download ZIP** e extraia.
 3. **Feche o servidor** se ele estiver aberto: o painel só controla o servidor que ele mesmo liga.
 4. Abra `iniciar.bat` (Linux: `./iniciar.sh`) e responda as perguntas.
 5. Acesse http://localhost:8080
