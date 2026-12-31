@@ -8,15 +8,11 @@ Painel web para servidor Minecraft Fabric: ligar, reiniciar, desligar, console, 
 4. Abra `iniciar.bat` (Linux: `./iniciar.sh`) e responda as perguntas.
 5. Acesse http://localhost:8080
 
-## Acessar de qualquer lugar (grátis)
-1. No computador do servidor, instale o [Tailscale](https://tailscale.com/download) e faça login.
-2. No Prompt de Comando como administrador (Linux: com sudo): `tailscale funnel --bg 8080`
-3. Autorize no link que aparecer. O endereço `https://...ts.net` mostrado funciona em qualquer celular ou PC.
-
-Para desligar o acesso externo: `tailscale funnel reset`
+## Controlar pelo site Atelas
+Abra o `iniciar.bat` e informe o login e a senha de administrador do site (uma vez só). Depois, use a aba **Servidor** do Atelas. Amigos são criados lá: eles podem ligar, reiniciar e desligar, sem acesso ao console.
 
 ## Importante
 - O computador precisa estar ligado e sem suspender. O site não liga o PC.
 - Para abrir o painel junto com o Windows: `Win+R`, `shell:startup`, e coloque ali um atalho do `iniciar.bat`.
-- O endereço é público: use uma senha forte e única. Nunca envie o `config.json` a ninguém.
+- O site é público: use senhas fortes. Nunca envie o `config.json` a ninguém.
 - Trocar a senha: apague o `config.json` e abra o painel de novo.

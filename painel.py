@@ -17,6 +17,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import zipfile
 from http import HTTPStatus
 from http.cookies import SimpleCookie
@@ -366,6 +368,73 @@ def listar(pasta, finais):
     return itens
 
 
+NUVEM = "https://atelas-servidor.eltin777dogeras.workers.dev"
+
+
+def chamar(rota, dados, chave=""):
+    req = urllib.request.Request(
+        cfg_url + rota, json.dumps(dados).encode(),
+        {"Content-Type": "application/json", "User-Agent": "painel-atelas", "X-Chave": chave})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
+
+
+cfg_url = os.environ.get("PAINEL_NUVEM", NUVEM)
+
+
+def parear(cfg):
+    print("\n=== Conectar ao site Atelas (Enter vazio para pular) ===")
+    while True:
+        nome = input("Login de administrador do site: ").strip()
+        if not nome:
+            return
+        try:
+            cfg["nuvem_chave"] = chamar("/parear", {"nome": nome, "senha": getpass.getpass("Senha do site: ")})["chave"]
+            salvar_config(cfg)
+            print("Conectado!\n")
+            return
+        except urllib.error.HTTPError as e:
+            print("  Recusado:", json.loads(e.read() or b"{}").get("erro", e.code))
+        except (OSError, ValueError) as e:
+            print("  Não consegui falar com o site:", e)
+
+
+def agente(s):
+    """Mostra o estado no site e executa os pedidos feitos lá (só conexões de saída)."""
+    avisou = False
+    while True:
+        espera = 10
+        try:
+            ram = memoria_processo(s.proc.pid) if s.rodando() else None
+            with s.trava:
+                linhas = [l[:300] for _, l in list(s.log)[-150:]]
+                jogadores = sorted(s.jogadores)
+            r = chamar("/agente", {
+                "estado": s.estado, "jogadores": jogadores, "linhas": linhas,
+                "ram": round(ram / 1073741824, 2) if ram else 0, "ram_max": s.cfg["ram_gb"],
+                "uptime": int(time.time() - s.inicio) if s.inicio else 0,
+                "backup": s.backup_status}, s.cfg["nuvem_chave"])
+            avisou = False
+            for c in r["cmds"]:
+                acao = c["acao"]
+                s.registrar(f"[site] {c['quem']} pediu: {acao} {c['texto']}")
+                if acao == "comando":
+                    s.comando(c["texto"])
+                elif acao == "matar":
+                    s.matar()
+                elif acao in ("ligar", "desligar", "reiniciar", "backup"):
+                    funcao = {"ligar": s.ligar, "desligar": s.parar, "reiniciar": s.reiniciar, "backup": s.backup}[acao]
+                    if not s.em_segundo_plano(funcao):
+                        s.registrar("[site] Ignorado: outra operação em andamento.")
+            if r.get("rapido"):
+                espera = 3
+        except Exception as e:  # sem internet etc.: tenta de novo
+            if not avisou:
+                print("Sem conexão com o site:", e)
+                avisou = True
+        time.sleep(espera)
+
+
 sessoes = {}
 falhas = {}
 trava_login = threading.Lock()
@@ -615,6 +684,8 @@ def main():
             cfg = json.load(f)
     else:
         cfg = assistente()
+    if not cfg.get("nuvem_chave"):
+        parear(cfg)
     servidor = Servidor(cfg)
     Painel.srv = servidor
     try:
@@ -631,6 +702,9 @@ def main():
     print("Deixe esta janela aberta. Para fechar com segurança, aperte Ctrl+C.")
     if cfg.get("ligar_junto_com_painel"):
         servidor.ligar()
+    if cfg.get("nuvem_chave"):
+        threading.Thread(target=agente, args=(servidor,), daemon=True).start()
+        print("Controle pelo site Atelas ativado.")
     try:
         http.serve_forever()
     except KeyboardInterrupt:
