@@ -1,0 +1,70 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Painel do Servidor</title>
+<style>
+body{font:15px system-ui,sans-serif;background:#12151a;color:#e6e6e6;max-width:900px;margin:auto;padding:12px}
+section{background:#1b2027;border-radius:10px;padding:14px;margin:10px 0}
+button,input{font:inherit;border:0;border-radius:6px;padding:9px 13px;background:#2b333e;color:#fff}
+button{cursor:pointer}.v{background:#238636}.a{background:#9a6700}.r{background:#b62324}
+nav button.on{background:#1f6feb}
+pre{background:#000;height:360px;overflow:auto;padding:10px;white-space:pre-wrap;word-break:break-word;font-size:12px}
+.l{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}.g{flex:1;min-width:140px;overflow-wrap:anywhere}
+#msg{position:fixed;bottom:12px;left:12px;right:12px;background:#1f6feb;padding:10px;border-radius:8px;display:none}
+[hidden]{display:none!important}
+</style>
+<h2>⛏️ Painel do Servidor</h2>
+<form id="login" hidden><section class="l"><input id="senha" type="password" placeholder="Senha" class="g" autocomplete="current-password"><button class="v">Entrar</button></section></form>
+<main id="app" hidden>
+<section><div class="l"><b id="estado" class="g"></b><button id="sair">Sair</button></div><div id="info"></div>
+<div class="l"><button class="v" data-a="ligar">Ligar</button><button class="a" data-a="reiniciar">Reiniciar</button><button class="r" data-a="desligar">Desligar</button><button data-a="matar">Forçar parada</button></div></section>
+<nav class="l"><button data-t="console" class="on">Console</button><button data-t="jog">Jogadores</button><button data-t="mods">Mods</button><button data-t="bk">Backups</button><button data-t="cfg">Configurações</button></nav>
+<section id="console"><pre id="log"></pre><form id="fc" class="l"><input id="cmd" class="g" placeholder="Comando (ex: say Olá)"><button>Enviar</button></form></section>
+<section id="jog" hidden><div class="l"><input id="nick" class="g" placeholder="Nick do jogador"><button data-c="whitelist add">Whitelist +</button><button data-c="whitelist remove">Whitelist −</button><button data-c="op">Dar OP</button><button data-c="deop">Tirar OP</button><button data-c="kick">Expulsar</button><button class="r" data-c="ban">Banir</button><button data-c="pardon">Desbanir</button></div><b>Online</b><div id="online"></div></section>
+<section id="mods" hidden><div class="l"><input type="file" id="arq" accept=".jar" multiple class="g"><button id="enviar">Enviar mods</button></div><div id="lm"></div></section>
+<section id="bk" hidden><button class="v" data-a="backup">Fazer backup do mundo</button><p id="bs"></p><div id="lb"></div></section>
+<section id="cfg" hidden><h3>Painel</h3><div class="l">RAM (GB) <input id="ram" type="number" min="1" max="128"><label><input type="checkbox" id="rc"> Religar se cair</label><label><input type="checkbox" id="lj"> Ligar junto com o painel</label><button id="so">Salvar</button></div><h3>server.properties</h3><div id="props"></div><button id="sp" class="v">Salvar</button></section>
+</main><div id="msg"></div>
+<script>
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+let ultimo=0, timer, aba='console';
+function aviso(t){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(m.t);m.t=setTimeout(()=>m.style.display='none',3500)}
+async function api(u,corpo,arquivo){
+  const o=corpo!==undefined||arquivo?{method:'POST',headers:{'X-Painel':'1'},body:arquivo||JSON.stringify(corpo)}:{};
+  const r=await fetch('/api/'+u,o), d=await r.json();
+  if(!r.ok){if(r.status==401&&u!='login')tela(false);throw Error(d.erro)}
+  return d}
+const enviar=(u,c)=>api(u,c).then(d=>d.msg&&aviso(d.msg)).catch(e=>aviso(e.message));
+function tela(ok){$('#app').hidden=!ok;$('#login').hidden=ok;clearTimeout(timer);if(ok)status()}
+async function status(){
+  clearTimeout(timer);
+  try{const s=await api('status?desde='+ultimo);
+    if(s.ultimo<ultimo){ultimo=0;$('#log').textContent=''}
+    else{const l=$('#log'), fim=l.scrollHeight-l.scrollTop-l.clientHeight<40;
+      s.linhas.forEach(x=>l.append(x[1]+'\n'));while(l.childNodes.length>1500)l.firstChild.remove();
+      if(fim)l.scrollTop=l.scrollHeight;ultimo=s.ultimo}
+    $('#estado').textContent=({ligado:'🟢',desligado:'🔴'}[s.estado]||'🟡')+' Servidor '+s.estado;
+    const u=s.uptime;
+    $('#info').textContent=`Jogadores ${s.jogadores.length}/${s.max} · RAM ${s.ram_gb}/${s.ram_max} GB · No ar ${u/3600|0}h${(u%3600)/60|0}min · Disco livre ${s.disco_livre_gb} GB`;
+    $('#online').textContent=s.jogadores.join(', ')||'Ninguém';
+    if($('#bs').textContent!=s.backup){$('#bs').textContent=s.backup;if(aba=='bk')backups()}
+  }catch(e){if($('#app').hidden)return;$('#estado').textContent='⚠️ Sem conexão com o painel'}
+  timer=setTimeout(status,2000)}
+function linha(texto,botoes){const d=document.createElement('div');d.className='l';const s=document.createElement('span');s.className='g';s.textContent=texto;d.append(s);
+  botoes.forEach(([n,f])=>{const b=document.createElement('button');b.textContent=n;b.onclick=f;d.append(b)});return d}
+async function mods(){const l=await api('mods');$('#lm').replaceChildren(...l.map(m=>{const off=m.nome.endsWith('.disabled');
+  const f=acao=>enviar('mod',{nome:m.nome,acao}).then(mods);
+  return linha(`${off?'⛔':'✅'} ${m.nome} (${m.mb} MB)`,[[off?'Ativar':'Desativar',()=>f('alternar')],['Apagar',()=>confirm('Apagar '+m.nome+'?')&&f('apagar')]])}))}
+async function backups(){const l=await api('backups');$('#lb').replaceChildren(...l.map(b=>linha(`${b.nome} (${b.mb} MB)`,[
+  ['Baixar',()=>location.href='/api/baixar?nome='+encodeURIComponent(b.nome)],
+  ['Apagar',()=>confirm('Apagar backup?')&&enviar('apagar-backup',{nome:b.nome}).then(backups)]])))}
+async function config(){const o=await api('opcoes'),p=await api('properties');$('#ram').value=o.ram_gb;$('#rc').checked=o.reiniciar_se_cair;$('#lj').checked=o.ligar_junto_com_painel;
+  $('#props').replaceChildren(...Object.keys(p).sort().map(k=>{const d=linha(k,[]),i=document.createElement('input');i.className='g';i.name=k;i.value=i.defaultValue=p[k];d.append(i);return d}))}
+$('#login').onsubmit=e=>{e.preventDefault();api('login',{senha:$('#senha').value}).then(()=>{$('#senha').value='';tela(true)}).catch(x=>aviso(x.message))};
+$('#sair').onclick=()=>enviar('sair',{}).then(()=>tela(false));
+$$('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;if((a=='ligar'||a=='backup')||confirm(b.textContent+'?'))enviar('acao',{acao:a})});
+$$('[data-t]').forEach(b=>b.onclick=()=>{aba=b.dataset.t;$$('[data-t]').forEach(x=>{x.classList.toggle('on',x==b);$('#'+x.dataset.t).hidden=x!=b});({mods,bk:backups,cfg:config})[aba]?.()});
+$$('[data-c]').forEach(b=>b.onclick=()=>{const n=$('#nick').value.trim();if(!/^[\w.]{1,20}$/.test(n))return aviso('Digite um nick válido');enviar('comando',{texto:b.dataset.c+' '+n})});
+$('#fc').onsubmit=e=>{e.preventDefault();enviar('comando',{texto:$('#cmd').value});$('#cmd').value=''};
+$('#enviar').onclick=async()=>{for(const f of $('#arq').files){aviso('Enviando '+f.name);await api('enviar-mod?nome='+encodeURIComponent(f.name),undefined,f).then(d=>aviso(d.msg)).catch(e=>aviso(e.message))}mods()};
+$('#so').onclick=()=>enviar('opcoes',{ram_gb:$('#ram').value,reiniciar_se_cair:$('#rc').checked,ligar_junto_com_painel:$('#lj').checked});
+$('#sp').onclick=()=>{const d={};$$('#props input').forEach(i=>{if(i.value!=i.defaultValue)d[i.name]=i.value});enviar('properties',d).then(config)};
+api('status').then(()=>tela(true)).catch(()=>tela(false));
+</script></html>
